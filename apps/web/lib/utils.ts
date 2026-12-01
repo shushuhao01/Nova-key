@@ -69,10 +69,26 @@ export function formatPrice(amount: number, currency?: string): string {
   return `${getCurrencySymbol(currency)}${amount.toFixed(2)}`
 }
 
+/**
+ * 是否为微信电脑客户端（Windows / macOS）内置浏览器。
+ * 电脑版微信 WebView 不支持 JSAPI 拉起支付（会返回 system:access_denied），
+ * 需按普通 PC 浏览器处理，展示扫码支付；手机 / iPad 微信仍走 JSAPI。
+ */
+export function isWechatDesktopBrowser(): boolean {
+  if (typeof window === 'undefined') return false
+  const ua = navigator.userAgent.toLowerCase()
+  if (!ua.includes('micromessenger')) return false
+  // 移动端（含 iPad）微信：不属于电脑客户端
+  if (/ipad|iphone|ipod|android|mobile|harmonyos/.test(ua)) return false
+  return ua.includes('windowswechat') || ua.includes('macwechat')
+    || ua.includes('windows nt') || ua.includes('macintosh') || ua.includes('linux')
+}
+
 export function detectPaymentDevice(): string {
   if (typeof window === 'undefined') return 'pc'
   const ua = navigator.userAgent.toLowerCase()
-  if (ua.includes('micromessenger')) return 'wechat'
+  // 电脑版微信内置浏览器按 PC 处理（走扫码），手机 / iPad 微信仍为 wechat（走 JSAPI）
+  if (ua.includes('micromessenger')) return isWechatDesktopBrowser() ? 'pc' : 'wechat'
   if (ua.includes('alipayclient') || ua.includes('alipay')) return 'alipay'
   if (/android|iphone|ipad|ipod|mobile/i.test(ua)) return 'mobile'
   return 'pc'

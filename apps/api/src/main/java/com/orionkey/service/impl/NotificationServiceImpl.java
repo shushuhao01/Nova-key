@@ -186,7 +186,7 @@ public class NotificationServiceImpl implements NotificationService {
                         ALL_CHANNELS, false, 50),
                 template("LOW_STOCK", "库存预警", "SYSTEM",
                         "库存不足预警",
-                        "{site_name}：商品「{product}」剩余库存仅 {stock} 张，低于预警阈值 {threshold}，请及时补货。",
+                        "{site_name}：商品「{product}」{spec}剩余库存仅 {stock} 张，低于预警阈值 {threshold}，请及时补货。",
                         ALL_CHANNELS, false, 60, true),
                 template("DAILY_REPORT", "每日经营数据", "REPORT",
                         "每日经营数据日报",
@@ -281,6 +281,22 @@ public class NotificationServiceImpl implements NotificationService {
         // 保留只会让管理员启用后收不到消息，故直接清理
         templateRepository.findByCode("DATA_SUMMARY").ifPresent(templateRepository::delete);
         upgradeOrderTemplatesWithPromoter();
+        upgradeLowStockTemplateWithSpec();
+    }
+
+    /**
+     * 存量库存预警模板补充 SKU 规格字段：仅当内容仍为旧默认文案时替换为新文案，不覆盖管理员自定义内容。
+     */
+    private void upgradeLowStockTemplateWithSpec() {
+        String oldDefault = "{site_name}：商品「{product}」剩余库存仅 {stock} 张，低于预警阈值 {threshold}，请及时补货。";
+        String newDefault = "{site_name}：商品「{product}」{spec}剩余库存仅 {stock} 张，低于预警阈值 {threshold}，请及时补货。";
+        templateRepository.findByCode("LOW_STOCK").ifPresent(t -> {
+            String content = t.getContent();
+            if (content == null || !oldDefault.equals(content.trim())) return;
+            t.setContent(newDefault);
+            templateRepository.save(t);
+            log.info("Notification template LOW_STOCK upgraded with spec field");
+        });
     }
 
     /**
@@ -788,6 +804,13 @@ public class NotificationServiceImpl implements NotificationService {
         Map<String, Object> merged = new LinkedHashMap<>();
         merged.put("site_name", siteName());
         merged.put("time", LocalDateTime.now().format(FMT));
+        if ("LOW_STOCK".equals(code)) {
+            // 库存预警按 SKU 维度推送，测试发送用示例值预览多规格文案
+            merged.put("product", "示例商品");
+            merged.put("spec", "（规格：月卡）");
+            merged.put("stock", 3);
+            merged.put("threshold", 10);
+        }
         String title = render(t.getTitle(), merged);
         String content = render(t.getContent(), merged);
 
@@ -910,21 +933,23 @@ public class NotificationServiceImpl implements NotificationService {
                     long available = cardKeyRepository.countByProductIdAndSpecIdAndStatus(
                             p.getId(), s.getId(), CardKeyStatus.AVAILABLE);
                     if (available <= threshold) {
-                        sendLowStockNotice(p.getTitle() + " - " + s.getName(), available, threshold);
+                        sendLowStockNotice(p.getTitle(), s.getName(), available, threshold);
                     }
                 }
             } else {
                 long available = cardKeyRepository.countByProductIdAndSpecIdIsNullAndStatus(p.getId(), CardKeyStatus.AVAILABLE);
                 if (available <= threshold) {
-                    sendLowStockNotice(p.getTitle(), available, threshold);
+                    sendLowStockNotice(p.getTitle(), null, available, threshold);
                 }
             }
         }
     }
 
-    private void sendLowStockNotice(String productName, long available, int threshold) {
+    private void sendLowStockNotice(String productName, String specName, long available, int threshold) {
         Map<String, Object> vars = new LinkedHashMap<>();
         vars.put("product", productName);
+        // 单规格商品为空，多规格商品形如「（规格：月卡）」，使模板文案在两种场景下都自然
+        vars.put("spec", !StringUtils.hasText(specName) ? "" : "（规格：" + specName + "）");
         vars.put("stock", available);
         vars.put("threshold", threshold);
         sendTemplate("LOW_STOCK", vars);
