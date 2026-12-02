@@ -24,4 +24,10 @@ public interface AdminCardKeyService {
 
     /** 全局已售出卡密记录（商品/金额/卡密/售出时间/用户/推广员，默认 10 条/页） */
     PageResult<?> listSoldRecords(String keyword, int page, int pageSize);
+
+    /** 导出商品信息 + 卡密库存汇总（可按商品过滤） */
+    byte[] exportCardKeyOverview(UUID productId);
+
+    /** 导出当前筛选条件下的全部卡密明细（商品/规格/状态/关键词） */
+    byte[] exportCardKeyList(UUID productId, UUID specId, String status, String keyword);
 }

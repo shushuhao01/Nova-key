@@ -8,9 +8,11 @@ import com.orionkey.entity.ProductSpec;
 import com.orionkey.entity.WholesaleRule;
 import com.orionkey.exception.BusinessException;
 import com.orionkey.repository.CardKeyRepository;
+import com.orionkey.repository.DistributionClickRepository;
 import com.orionkey.repository.OrderItemRepository;
 import com.orionkey.repository.ProductRepository;
 import com.orionkey.repository.ProductSpecRepository;
+import com.orionkey.repository.VisitLogRepository;
 import com.orionkey.repository.WholesaleRuleRepository;
 import com.orionkey.service.ProductService;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -35,6 +37,8 @@ public class ProductServiceImpl implements ProductService {
     private final WholesaleRuleRepository wholesaleRuleRepository;
     private final CardKeyRepository cardKeyRepository;
     private final OrderItemRepository orderItemRepository;
+    private final VisitLogRepository visitLogRepository;
+    private final DistributionClickRepository distributionClickRepository;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -79,6 +83,13 @@ public class ProductServiceImpl implements ProductService {
         detail.put("low_stock_threshold", product.getLowStockThreshold());
         detail.put("created_at", product.getCreatedAt());
         detail.put("updated_at", product.getUpdatedAt());
+        // 点击量：商品详情页（长链 + 短链）访问次数；推广点击：分销推广链接产生的点击
+        long clickCount = visitLogRepository.countByPath("/product/" + id);
+        if (product.getShortCode() != null && !product.getShortCode().isBlank()) {
+            clickCount += visitLogRepository.countByPath("/s/" + product.getShortCode());
+        }
+        detail.put("click_count", clickCount);
+        detail.put("promotion_click_count", distributionClickRepository.countByProductId(id));
         return detail;
     }
 

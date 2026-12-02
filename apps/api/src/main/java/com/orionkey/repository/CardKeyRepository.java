@@ -75,6 +75,17 @@ public interface CardKeyRepository extends JpaRepository<CardKey, UUID> {
                                     @Param("keyword") String keyword,
                                     Pageable pageable);
 
+    /** 管理后台卡密导出：按当前筛选条件取全部数据（不分页） */
+    @Query("SELECT ck FROM CardKey ck WHERE ck.productId = :productId " +
+            "AND ((:specId IS NULL AND ck.specId IS NULL) OR ck.specId = :specId) " +
+            "AND (:statuses IS NULL OR ck.status IN :statuses) " +
+            "AND (:keyword IS NULL OR :keyword = '' OR LOWER(ck.content) LIKE LOWER(CONCAT('%', :keyword, '%'))) " +
+            "ORDER BY ck.createdAt DESC")
+    List<CardKey> findAdminListAll(@Param("productId") UUID productId,
+                                   @Param("specId") UUID specId,
+                                   @Param("statuses") List<CardKeyStatus> statuses,
+                                   @Param("keyword") String keyword);
+
     /** 全局已售出记录（按售出时间倒序），支持商品名/卡密/客户账号（用户名/邮箱/手机号）/下单邮箱/推广员综合搜索 */
     @Query("SELECT ck FROM CardKey ck LEFT JOIN Order o ON o.id = ck.orderId " +
             "WHERE ck.status = com.orionkey.constant.CardKeyStatus.SOLD " +

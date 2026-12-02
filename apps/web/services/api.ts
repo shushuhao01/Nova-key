@@ -739,6 +739,20 @@ export const adminCardKeyApi = {
   },
   getByOrder: (orderId: string) =>
     request<OrderCardKey[]>(`/admin/card-keys/by-order/${orderId}`),
+  /** 导出商品信息 + 卡密库存汇总（xlsx） */
+  exportOverview: (params?: { product_id?: string }) => {
+    const p: Record<string, string> = {}
+    if (params?.product_id) p.product_id = params.product_id
+    return downloadFile("/admin/card-keys/export", p, `商品卡密汇总_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  },
+  /** 导出当前筛选条件下的全部卡密明细（xlsx） */
+  exportList: (params: { product_id: string; spec_id?: string | null; status?: string; keyword?: string }) => {
+    const p: Record<string, string> = { product_id: params.product_id }
+    if (params.spec_id) p.spec_id = params.spec_id
+    if (params.status) p.status = params.status
+    if (params.keyword) p.keyword = params.keyword
+    return downloadFile("/admin/card-keys/export-list", p, `卡密明细_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  },
 }
 
 // ============================================================

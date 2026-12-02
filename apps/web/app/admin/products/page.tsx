@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
-import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, Link2 } from "lucide-react"
+import { useState, useEffect, useCallback, useRef, type RefObject, type ReactNode } from "react"
+import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, Link2, Package, ShoppingCart, MousePointerClick, Megaphone, History, Layers, Tag, Clock, ExternalLink, Image as ImageIcon } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { cn, getCurrencySymbol, thumbUrl, fallbackToOriginal } from "@/lib/utils"
@@ -9,7 +9,7 @@ import { Modal } from "@/components/ui/modal"
 import { useLocale } from "@/lib/context"
 import { adminProductApi, adminCategoryApi, adminCardKeyApi, currencyApi, withMockFallback } from "@/services/api"
 import { mockCategories } from "@/lib/mock-data"
-import type { ProductDetail, Category, ProductSpec, CurrencyItem } from "@/types"
+import type { ProductDetail, Category, ProductSpec, CurrencyItem, CardKeyStockSummary, CardImportBatch } from "@/types"
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml"]
 const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.bmp,.svg"
@@ -33,6 +33,29 @@ function isLowStock(product: ProductDetail): boolean {
   return product.stock_available > 0 && product.stock_available <= threshold
 }
 
+/** 商品详情弹窗分区卡片 */
+function DetailSection({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-xl border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border/60 px-4 py-3">
+        <span className="text-muted-foreground">{icon}</span>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      </div>
+      <div className="p-4">{children}</div>
+    </section>
+  )
+}
+
+/** 商品详情弹窗信息行 */
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3 border-b border-border/40 py-1.5 text-sm last:border-0">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="break-all text-right text-foreground">{children}</span>
+    </div>
+  )
+}
+
 export default function AdminProductsPage() {
   const { t } = useLocale()
   const [products, setProducts] = useState<ProductDetail[]>([])
@@ -51,6 +74,11 @@ export default function AdminProductsPage() {
   const [editingProduct, setEditingProduct] = useState<ProductDetail | null>(null)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null)
   const [showImportModal, setShowImportModal] = useState<ProductDetail | null>(null)
+  const [showDetailModal, setShowDetailModal] = useState(false)
+  const [detailProduct, setDetailProduct] = useState<ProductDetail | null>(null)
+  const [detailStock, setDetailStock] = useState<CardKeyStockSummary[]>([])
+  const [detailBatches, setDetailBatches] = useState<CardImportBatch[]>([])
+  const [detailLoading, setDetailLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [detailUploading, setDetailUploading] = useState(false)
@@ -409,6 +437,35 @@ export default function AdminProductsPage() {
     }
   }
 
+  /** 打开商品详情弹窗：并行加载商品详情、卡密库存与卡密变动记录 */
+  const handleViewDetail = async (product: ProductDetail) => {
+    setShowDetailModal(true)
+    setDetailProduct(product)
+    setDetailStock([])
+    setDetailBatches([])
+    setDetailLoading(true)
+    try {
+      const [fresh, stock, batches] = await Promise.all([
+        withMockFallback(() => adminProductApi.getDetail(product.id), () => product),
+        withMockFallback(
+          () => adminCardKeyApi.getStock({ product_id: product.id }),
+          () => [] as CardKeyStockSummary[]
+        ),
+        withMockFallback(
+          () => adminCardKeyApi.getImportBatches({ product_id: product.id, page: 1, page_size: 50 }),
+          () => ({ list: [] as CardImportBatch[], pagination: { page: 1, page_size: 50, total: 0 } })
+        ),
+      ])
+      setDetailProduct(fresh)
+      setDetailStock(stock)
+      setDetailBatches(batches.list)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "加载商品详情失败")
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
@@ -569,6 +626,9 @@ export default function AdminProductsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
+                        <button type="button" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="查看详情" onClick={() => handleViewDetail(product)}>
+                          <Eye className="h-4 w-4" />
+                        </button>
                         <button type="button" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="编辑" onClick={() => handleEdit(product)}>
                           <Edit className="h-4 w-4" />
                         </button>
@@ -1129,6 +1189,320 @@ export default function AdminProductsPage() {
               <button type="button" className="rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-medium text-foreground hover:bg-accent transition-colors" onClick={() => setShowImportModal(null)}>{t("admin.cancel")}</button>
               <button type="button" className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50" onClick={handleImport} disabled={importing}>{importing ? t("admin.saving") : t("admin.import")}</button>
             </div>
+      </Modal>
+
+      {/* Product Detail Modal */}
+      <Modal open={showDetailModal} onClose={() => setShowDetailModal(false)} className="max-w-6xl max-h-[92vh]">
+        <div className="flex max-h-[92vh] flex-col">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-border bg-muted">
+                {detailProduct?.cover_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={thumbUrl(detailProduct.cover_url)} onError={(e) => fallbackToOriginal(e, detailProduct.cover_url)} alt={detailProduct.title} className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-muted-foreground"><ImageIcon className="h-5 w-5" /></div>
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-lg font-semibold text-foreground">{detailProduct?.title || "-"}</h2>
+                  {detailProduct && (
+                    <>
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", detailProduct.is_enabled !== false ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
+                        {detailProduct.is_enabled !== false ? "已上架" : "已下架"}
+                      </span>
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", detailProduct.homepage_visible !== false ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
+                        首页显示：{detailProduct.homepage_visible !== false ? "开" : "关"}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                  <button
+                    type="button"
+                    className="font-mono hover:text-foreground transition-colors"
+                    title="点击复制商品ID"
+                    onClick={() => {
+                      if (detailProduct && navigator.clipboard?.writeText) {
+                        navigator.clipboard.writeText(detailProduct.id).then(() => toast.success("商品ID已复制"))
+                      }
+                    }}
+                  >
+                    ID: {detailProduct?.id}
+                  </button>
+                  {detailProduct && (
+                    <a
+                      href={detailProduct.short_code ? `/s/${detailProduct.short_code}` : `/product/${detailProduct.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-mono text-primary hover:underline"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      {detailProduct.short_code ? `/s/${detailProduct.short_code}` : `/product/${detailProduct.id}`}
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDetailModal(false)}
+              className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* Body */}
+          <div className="flex-1 overflow-y-auto px-6 py-5">
+            {!detailProduct ? (
+              <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                加载中...
+              </div>
+            ) : (
+              <div className="flex flex-col gap-5">
+                {detailLoading && (
+                  <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    正在加载最新库存与卡密记录...
+                  </div>
+                )}
+
+                {/* 数据概览 */}
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                  {[
+                    { label: "销量", value: detailProduct.sales_count ?? 0, icon: <ShoppingCart className="h-3.5 w-3.5" />, tone: "text-sky-600" },
+                    { label: "可用库存", value: detailProduct.stock_available, icon: <Package className="h-3.5 w-3.5" />, tone: detailProduct.stock_available === 0 ? "text-red-500" : "text-emerald-600" },
+                    { label: "点击（访问）", value: detailProduct.click_count ?? 0, icon: <MousePointerClick className="h-3.5 w-3.5" />, tone: "text-foreground" },
+                    { label: "推广点击", value: detailProduct.promotion_click_count ?? 0, icon: <Megaphone className="h-3.5 w-3.5" />, tone: "text-amber-600" },
+                    { label: "卡密总数", value: detailStock.reduce((sum, s) => sum + s.total, 0), icon: <KeyRound className="h-3.5 w-3.5" />, tone: "text-foreground" },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-xl border border-border bg-card p-3">
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{item.icon}{item.label}</div>
+                      <div className={cn("mt-1 text-xl font-semibold", item.tone)}>{item.value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+                  {/* 左列 */}
+                  <div className="flex flex-col gap-5 xl:col-span-2">
+                    <DetailSection title="主图与相册" icon={<ImageIcon className="h-4 w-4" />}>
+                      {(() => {
+                        const covers = Array.from(new Set([detailProduct.cover_url, ...(detailProduct.gallery_images || [])].filter(Boolean))) as string[]
+                        if (covers.length === 0) return <p className="text-sm text-muted-foreground">暂无主图</p>
+                        return (
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                            {covers.map((url) => (
+                              <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-muted">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={thumbUrl(url)} onError={(e) => fallbackToOriginal(e, url)} alt="商品图" className="h-full w-full object-cover transition-transform group-hover:scale-105" loading="lazy" />
+                              </a>
+                            ))}
+                          </div>
+                        )
+                      })()}
+                    </DetailSection>
+
+                    <DetailSection title="产品信息" icon={<Package className="h-4 w-4" />}>
+                      <div className="flex flex-col gap-4">
+                        <div>
+                          <p className="mb-1 text-xs font-medium text-muted-foreground">产品描述</p>
+                          <p className="whitespace-pre-wrap break-words text-sm text-foreground">{detailProduct.description || "暂无产品描述"}</p>
+                        </div>
+                        {(detailProduct.detail_images?.length ?? 0) > 0 && (
+                          <div>
+                            <p className="mb-2 text-xs font-medium text-muted-foreground">详情图（{detailProduct.detail_images!.length}）</p>
+                            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                              {detailProduct.detail_images!.map((url) => (
+                                <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="aspect-square overflow-hidden rounded-lg border border-border bg-muted">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img src={thumbUrl(url)} onError={(e) => fallbackToOriginal(e, url)} alt="详情图" className="h-full w-full object-cover" loading="lazy" />
+                                </a>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {detailProduct.detail_md && (
+                          <div>
+                            <p className="mb-1 text-xs font-medium text-muted-foreground">详细说明</p>
+                            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-3 font-mono text-xs text-foreground">{detailProduct.detail_md}</pre>
+                          </div>
+                        )}
+                      </div>
+                    </DetailSection>
+
+                    <DetailSection title="规格与库存" icon={<Layers className="h-4 w-4" />}>
+                      {detailStock.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">暂无卡密库存数据</p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[420px] text-sm">
+                            <thead>
+                              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                                <th className="py-2 pr-3 font-medium">规格</th>
+                                <th className="py-2 pr-3 font-medium">单价</th>
+                                <th className="py-2 pr-3 text-right font-medium">卡密总数</th>
+                                <th className="py-2 pr-3 text-right font-medium">已售</th>
+                                <th className="py-2 pr-3 text-right font-medium">可用</th>
+                                <th className="py-2 pr-3 text-right font-medium">锁定</th>
+                                <th className="py-2 text-right font-medium">作废</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {detailStock.map((row) => {
+                                const spec = detailProduct.specs?.find((s) => s.id === row.spec_id)
+                                return (
+                                  <tr key={`${row.spec_id || "default"}`} className="border-b border-border/50 last:border-0">
+                                    <td className="py-2 pr-3 font-medium text-foreground">{row.spec_name || "默认库存池"}</td>
+                                    <td className="py-2 pr-3 text-foreground">{getCurrencySymbol(detailProduct.currency)}{spec?.price ?? detailProduct.base_price}</td>
+                                    <td className="py-2 pr-3 text-right text-foreground">{row.total}</td>
+                                    <td className="py-2 pr-3 text-right text-foreground">{row.sold}</td>
+                                    <td className={cn("py-2 pr-3 text-right font-medium", row.available === 0 ? "text-red-500" : "text-emerald-600")}>{row.available}</td>
+                                    <td className="py-2 pr-3 text-right text-foreground">{row.locked}</td>
+                                    <td className="py-2 text-right text-muted-foreground">{row.invalid}</td>
+                                  </tr>
+                                )
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </DetailSection>
+
+                    <DetailSection title="卡密变动记录" icon={<History className="h-4 w-4" />}>
+                      {detailBatches.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">暂无卡密导入/变动记录</p>
+                      ) : (
+                        <div className="max-h-60 overflow-auto rounded-lg border border-border/60">
+                          <table className="w-full text-sm">
+                            <thead className="sticky top-0 bg-muted/80 backdrop-blur">
+                              <tr className="text-left text-xs text-muted-foreground">
+                                <th className="px-3 py-2 font-medium">时间</th>
+                                <th className="px-3 py-2 font-medium">规格</th>
+                                <th className="px-3 py-2 text-right font-medium">导入</th>
+                                <th className="px-3 py-2 text-right font-medium">成功</th>
+                                <th className="px-3 py-2 text-right font-medium">失败</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {detailBatches.map((batch) => (
+                                <tr key={batch.id} className="border-t border-border/50">
+                                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{batch.created_at ? new Date(batch.created_at).toLocaleString() : "-"}</td>
+                                  <td className="px-3 py-2 text-foreground">{batch.spec_id ? (detailProduct.specs?.find((s) => s.id === batch.spec_id)?.name || "已删除规格") : "默认库存池"}</td>
+                                  <td className="px-3 py-2 text-right text-foreground">{batch.total_count}</td>
+                                  <td className="px-3 py-2 text-right text-emerald-600">{batch.success_count}</td>
+                                  <td className={cn("px-3 py-2 text-right", batch.fail_count > 0 ? "text-red-500" : "text-muted-foreground")}>{batch.fail_count}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </DetailSection>
+                  </div>
+
+                  {/* 右列 */}
+                  <div className="flex flex-col gap-5">
+                    <DetailSection title="基本信息" icon={<Tag className="h-4 w-4" />}>
+                      <div className="flex flex-col">
+                        <InfoRow label="分类">{getCategoryName(detailProduct.category_id)}</InfoRow>
+                        <InfoRow label="基础价格">{getCurrencySymbol(detailProduct.currency)}{detailProduct.base_price}</InfoRow>
+                        <InfoRow label="币种">{detailProduct.currency || "CNY"}</InfoRow>
+                        <InfoRow label="商品模式">{detailProduct.spec_enabled || detailProduct.has_specs ? "多规格" : "单规格"}</InfoRow>
+                        <InfoRow label="配送方式">{detailProduct.delivery_type === "AUTO" || !detailProduct.delivery_type ? "自动发货" : detailProduct.delivery_type}</InfoRow>
+                        <InfoRow label="上架状态">{detailProduct.is_enabled !== false ? "已上架" : "已下架"}</InfoRow>
+                        <InfoRow label="首页显示">{detailProduct.homepage_visible !== false ? "开启" : "关闭"}</InfoRow>
+                        <InfoRow label="低库存阈值">{detailProduct.low_stock_threshold ?? 10}</InfoRow>
+                        <InfoRow label="排序">{detailProduct.sort_order ?? 0}</InfoRow>
+                        <InfoRow label="创建时间">
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" />{detailProduct.created_at ? new Date(detailProduct.created_at).toLocaleString() : "-"}</span>
+                        </InfoRow>
+                        <InfoRow label="更新时间">
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" />{detailProduct.updated_at ? new Date(detailProduct.updated_at).toLocaleString() : "-"}</span>
+                        </InfoRow>
+                      </div>
+                    </DetailSection>
+
+                    <DetailSection title="推广设置" icon={<Megaphone className="h-4 w-4" />}>
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-muted-foreground">批发价</span>
+                          <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", detailProduct.wholesale_enabled ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
+                            {detailProduct.wholesale_enabled ? "已开启" : "未开启"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-muted-foreground">推广点击</span>
+                          <span className="font-semibold text-amber-600">{detailProduct.promotion_click_count ?? 0} 次</span>
+                        </div>
+                        {(detailProduct.wholesale_rules?.length ?? 0) > 0 && (
+                          <div className="overflow-hidden rounded-lg border border-border/60">
+                            <table className="w-full text-sm">
+                              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                                <tr>
+                                  <th className="px-3 py-1.5 font-medium">起批量</th>
+                                  <th className="px-3 py-1.5 text-right font-medium">单价</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {detailProduct.wholesale_rules.map((rule, idx) => (
+                                  <tr key={idx} className="border-t border-border/50">
+                                    <td className="px-3 py-1.5 text-foreground">≥ {rule.min_quantity}</td>
+                                    <td className="px-3 py-1.5 text-right text-foreground">{getCurrencySymbol(detailProduct.currency)}{rule.unit_price}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    </DetailSection>
+
+                    <DetailSection title="卡密状态概览" icon={<KeyRound className="h-4 w-4" />}>
+                      {(() => {
+                        const total = detailStock.reduce((s, i) => s + i.total, 0)
+                        const sold = detailStock.reduce((s, i) => s + i.sold, 0)
+                        const available = detailStock.reduce((s, i) => s + i.available, 0)
+                        const locked = detailStock.reduce((s, i) => s + i.locked, 0)
+                        const invalid = detailStock.reduce((s, i) => s + i.invalid, 0)
+                        return (
+                          <div className="grid grid-cols-2 gap-2 text-sm">
+                            {[
+                              { label: "总量", value: total, tone: "text-foreground" },
+                              { label: "已售", value: sold, tone: "text-sky-600" },
+                              { label: "可用", value: available, tone: "text-emerald-600" },
+                              { label: "锁定", value: locked, tone: "text-amber-600" },
+                              { label: "作废", value: invalid, tone: "text-muted-foreground" },
+                            ].map((item) => (
+                              <div key={item.label} className="rounded-lg bg-muted/40 px-3 py-2">
+                                <div className="text-xs text-muted-foreground">{item.label}</div>
+                                <div className={cn("text-lg font-semibold", item.tone)}>{item.value}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      })()}
+                    </DetailSection>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end border-t border-border px-6 py-3">
+            <button
+              type="button"
+              className="rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-medium text-foreground hover:bg-accent transition-colors"
+              onClick={() => setShowDetailModal(false)}
+            >
+              关闭
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   )

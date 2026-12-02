@@ -14,6 +14,9 @@ import java.util.UUID;
 
 public interface VisitLogRepository extends JpaRepository<VisitLog, UUID> {
 
+    /** 指定页面路径的访问次数（商品详情页点击/浏览量统计） */
+    long countByPath(String path);
+
     /** 明细列表（带筛选，分页） */
     @Query(value = "SELECT * FROM visit_logs l WHERE " +
             "l.visit_date >= CAST(:from AS date) AND l.visit_date <= CAST(:to AS date) " +

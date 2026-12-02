@@ -148,6 +148,10 @@ export interface ProductDetail extends ProductCard {
   low_stock_threshold?: number
   category_name?: string
   updated_at?: string
+  /** 商品详情页点击/浏览量（长链 + 短链访问次数） */
+  click_count?: number
+  /** 分销推广链接产生的点击数 */
+  promotion_click_count?: number
 }
 
 // ============================================================

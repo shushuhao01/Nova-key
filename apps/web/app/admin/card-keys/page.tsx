@@ -16,6 +16,8 @@ import {
   Search,
   RefreshCw,
   Copy,
+  Download,
+  Loader2,
 } from "lucide-react"
 import { cn, stripInvisible } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
@@ -81,6 +83,8 @@ export default function AdminCardKeysPage() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailStatus, setDetailStatus] = useState<"all" | "unsold" | "sold">("all")
   const [detailKeyword, setDetailKeyword] = useState("")
+  const [exportingOverview, setExportingOverview] = useState(false)
+  const [exportingDetail, setExportingDetail] = useState(false)
 
   // Import form state
   const [importProductId, setImportProductId] = useState("")
@@ -288,6 +292,38 @@ export default function AdminCardKeysPage() {
     fetchDetailKeys(item, 1, "all", "")
   }
 
+  /** 页面右上角导出：商品信息 + 卡密库存汇总（跟随商品筛选） */
+  const handleExportOverview = async () => {
+    setExportingOverview(true)
+    try {
+      await adminCardKeyApi.exportOverview(filterProductId ? { product_id: filterProductId } : undefined)
+      toast.success("导出成功")
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "导出失败")
+    } finally {
+      setExportingOverview(false)
+    }
+  }
+
+  /** 详情弹窗导出：当前标签页（全部/未售出/已售出）+ 关键词筛选的全部卡密 */
+  const handleExportDetail = async () => {
+    if (!detailItem) return
+    setExportingDetail(true)
+    try {
+      await adminCardKeyApi.exportList({
+        product_id: detailItem.product_id,
+        spec_id: detailItem.spec_id,
+        status: detailStatus === "all" ? undefined : detailStatus,
+        keyword: detailKeyword || undefined,
+      })
+      toast.success("导出成功")
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "导出失败")
+    } finally {
+      setExportingDetail(false)
+    }
+  }
+
   const handleDetailPageChange = (page: number) => {
     setDetailPage(page)
     if (detailItem) fetchDetailKeys(detailItem, page)
@@ -363,14 +399,26 @@ export default function AdminCardKeysPage() {
           <h1 className="text-2xl font-bold text-foreground">{t("admin.cardKeys")}</h1>
           <p className="text-sm text-muted-foreground">{t("admin.cardKeysDesc")}</p>
         </div>
-        <button
-          type="button"
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
-          onClick={() => setShowImportModal(true)}
-        >
-          <Upload className="h-4 w-4" />
-          {t("admin.batchImport")}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="flex items-center gap-2 rounded-lg border border-input bg-card px-4 py-2.5 text-sm font-medium text-foreground shadow-sm hover:bg-accent transition-colors disabled:opacity-60"
+            onClick={handleExportOverview}
+            disabled={exportingOverview}
+            title="导出商品信息与卡密库存汇总"
+          >
+            {exportingOverview ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            导出
+          </button>
+          <button
+            type="button"
+            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
+            onClick={() => setShowImportModal(true)}
+          >
+            <Upload className="h-4 w-4" />
+            {t("admin.batchImport")}
+          </button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -713,13 +761,25 @@ export default function AdminCardKeysPage() {
                 </p>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowDetailModal(false)}
-              className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportDetail}
+                disabled={exportingDetail}
+                className="flex items-center gap-1.5 rounded-lg border border-input px-3 py-2 text-sm font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-60"
+                title="导出当前标签页全部卡密"
+              >
+                {exportingDetail ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                导出
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDetailModal(false)}
+                className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
           </div>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex rounded-lg border border-border bg-card p-1">

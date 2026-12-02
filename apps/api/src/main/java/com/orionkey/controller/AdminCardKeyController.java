@@ -5,8 +5,14 @@ import com.orionkey.common.ApiResponse;
 import com.orionkey.context.RequestContext;
 import com.orionkey.service.AdminCardKeyService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
@@ -42,6 +48,33 @@ public class AdminCardKeyController {
             @RequestParam(value = "product_id", required = false) UUID productId,
             @RequestParam(value = "spec_id", required = false) UUID specId) {
         return ApiResponse.success(adminCardKeyService.getStockSummary(productId, specId));
+    }
+
+    /** 导出商品信息 + 卡密库存汇总（xlsx） */
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exportOverview(
+            @RequestParam(value = "product_id", required = false) UUID productId) {
+        byte[] bytes = adminCardKeyService.exportCardKeyOverview(productId);
+        return xlsxResponse(bytes, "商品卡密汇总_" + LocalDate.now());
+    }
+
+    /** 导出当前筛选条件下的全部卡密明细（xlsx） */
+    @GetMapping("/export-list")
+    public ResponseEntity<byte[]> exportCardKeyList(
+            @RequestParam("product_id") UUID productId,
+            @RequestParam(value = "spec_id", required = false) UUID specId,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "keyword", required = false) String keyword) {
+        byte[] bytes = adminCardKeyService.exportCardKeyList(productId, specId, status, keyword);
+        return xlsxResponse(bytes, "卡密明细_" + LocalDate.now());
+    }
+
+    private ResponseEntity<byte[]> xlsxResponse(byte[] bytes, String filename) {
+        String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded + ".xlsx")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(bytes);
     }
 
     @LogOperation(action = "cardkey.import", targetType = "CARD_KEY", detail = "'导入卡密'")

@@ -13,6 +13,9 @@ public interface DistributionClickRepository extends JpaRepository<DistributionC
     long countByPromotionLinkIdAndIp(UUID promotionLinkId, String ip);
     long countByDistributorId(UUID distributorId);
 
+    /** 某商品累计推广点击次数（商品推广链接 + 全店链接进店后的商品点击） */
+    long countByProductId(UUID productId);
+
     /**
      * 区间内某商品的点击次数（单一口径）。distribution_click.product_id 在两种推广路径下都写入被点击的商品：
      * 1) 商品推广链接 /p/{code} 被访问（resolve 时 product_id = 该链接商品）；
