@@ -9,14 +9,23 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.UUID;
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 
 @Slf4j
 @RestController
@@ -65,6 +74,9 @@ public class UploadController {
 
     private Path resolvedUploadDir;
 
+    /** 列表缩略图目录（uploads/thumbs），原图保持不动 */
+    private Path thumbsDir;
+
     /**
      * 支付证书存储目录：位于 upload.path 的同级 payment-certs 目录，
      * 不在 /uploads/** 静态映射范围内，防止私钥文件被 HTTP 公开访问。
@@ -81,6 +93,8 @@ public class UploadController {
         if (!Files.exists(this.resolvedUploadDir)) {
             Files.createDirectories(this.resolvedUploadDir);
         }
+        this.thumbsDir = this.resolvedUploadDir.resolve("thumbs");
+        Files.createDirectories(this.thumbsDir);
         // 证书目录 = upload.path 的父目录下 payment-certs（如 /www/wwwroot/nova-key/payment-certs）
         Path parent = this.resolvedUploadDir.getParent();
         this.resolvedCertDir = parent != null
@@ -126,6 +140,7 @@ public class UploadController {
         try {
             Path target = resolvedUploadDir.resolve(filename);
             file.transferTo(target.toFile());
+            createThumbnail(target, filename, realType);
             log.info("File uploaded: {} ({} bytes)", target, file.getSize());
 
             String url = urlPrefix + "/" + filename;
@@ -133,6 +148,64 @@ public class UploadController {
         } catch (IOException e) {
             log.error("File upload failed", e);
             throw new BusinessException(ErrorCode.SERVER_ERROR, "文件上传失败");
+        }
+    }
+
+    /** 列表缩略图：最长边 800px；详情页仍使用原始大图，保证高清 */
+    private static final int THUMB_MAX_EDGE = 800;
+
+    /**
+     * 原图不做任何压缩（详情页高清展示），额外在 thumbs/ 下生成缩略图供列表/卡片使用。
+     * 仅处理 JPEG/PNG；GIF/WebP/SVG 不生成缩略图，前端自动回退原图。
+     */
+    private void createThumbnail(Path target, String filename, String type) {
+        if (!"jpeg".equals(type) && !"png".equals(type)) {
+            return;
+        }
+        try {
+            Path thumb = thumbsDir.resolve(filename);
+            BufferedImage src = ImageIO.read(target.toFile());
+            if (src == null) {
+                return;
+            }
+            int w = src.getWidth();
+            int h = src.getHeight();
+            double scale = Math.min(1.0, (double) THUMB_MAX_EDGE / Math.max(w, h));
+            if (scale >= 1.0) {
+                // 原图本身足够小，直接复用，避免列表缩略图 404
+                Files.copy(target, thumb, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            }
+
+            int nw = Math.max(1, (int) Math.round(w * scale));
+            int nh = Math.max(1, (int) Math.round(h * scale));
+            BufferedImage scaled = new BufferedImage(nw, nh,
+                    "png".equals(type) ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = scaled.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(src, 0, 0, nw, nh, null);
+            g.dispose();
+
+            if ("jpeg".equals(type)) {
+                writeJpeg(scaled, thumb, 0.85f);
+            } else {
+                ImageIO.write(scaled, "png", thumb.toFile());
+            }
+        } catch (Exception e) {
+            log.warn("Thumbnail skipped: {} ({})", filename, e.getMessage());
+        }
+    }
+
+    private void writeJpeg(BufferedImage image, Path out, float quality) throws IOException {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        try (ImageOutputStream ios = ImageIO.createImageOutputStream(out.toFile())) {
+            writer.setOutput(ios);
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(quality);
+            writer.write(null, new IIOImage(image, null, null), param);
+        } finally {
+            writer.dispose();
         }
     }
 

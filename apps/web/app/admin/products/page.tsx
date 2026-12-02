@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
 import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, Link2 } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { cn, getCurrencySymbol } from "@/lib/utils"
+import { cn, getCurrencySymbol, thumbUrl, fallbackToOriginal } from "@/lib/utils"
 import { Modal } from "@/components/ui/modal"
 import { useLocale } from "@/lib/context"
 import { adminProductApi, adminCategoryApi, adminCardKeyApi, currencyApi, withMockFallback } from "@/services/api"
@@ -494,7 +494,7 @@ export default function AdminProductsPage() {
                       <div className="flex items-center gap-3">
                         <Link href={`/product/${product.id}`} className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-muted hover:opacity-80 transition-opacity">
                           {product.cover_url ? (
-                            <img src={product.cover_url} alt={product.title} className="h-full w-full object-cover" />
+                            <img src={thumbUrl(product.cover_url)} onError={(e) => fallbackToOriginal(e, product.cover_url)} alt={product.title} className="h-full w-full object-cover" loading="lazy" decoding="async" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">N/A</div>
                           )}

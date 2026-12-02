@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import type { SyntheticEvent } from 'react'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -101,6 +102,25 @@ export function isMobileDevice(): boolean {
 /** Strip invisible Unicode control characters (direction marks, zero-width chars, BOM) */
 export function stripInvisible(text: string): string {
   return text.replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+}
+
+/**
+ * 列表/卡片用小图地址：后端上传时会在 thumbs/ 下生成缩略图，原图保持不变。
+ * 老图没有缩略图时返回的地址会 404，调用方需 onError 回退到原图。
+ */
+export function thumbUrl(url?: string | null): string | undefined {
+  if (!url) return undefined
+  const isSupported = /\.(jpe?g|png)(\?.*)?$/i.test(url)
+  if (!isSupported || !url.includes('/uploads/')) return url
+  return url.replace('/uploads/', '/uploads/thumbs/')
+}
+
+/** img onError 回退原图（仅回退一次，避免死循环） */
+export function fallbackToOriginal(e: SyntheticEvent<HTMLImageElement>, original?: string | null) {
+  const img = e.currentTarget
+  if (!original || img.dataset.fallback) return
+  img.dataset.fallback = '1'
+  img.src = original
 }
 
 export function formatDateTime(iso: string, locale?: string): string {

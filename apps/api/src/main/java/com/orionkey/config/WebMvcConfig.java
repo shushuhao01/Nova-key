@@ -3,6 +3,7 @@ package com.orionkey.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -12,6 +13,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
@@ -65,7 +67,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
             dir = Paths.get(System.getProperty("user.dir")).resolve(uploadPath).normalize();
         }
         String location = "file:" + dir.toString().replace('\\', '/') + "/";
+        // 上传文件名是 UUID，内容不会变，可长期强缓存，避免每次进页面都重新下载商品图
         registry.addResourceHandler("/uploads/**")
-                .addResourceLocations(location);
+                .addResourceLocations(location)
+                .setCacheControl(CacheControl.maxAge(30, TimeUnit.DAYS).cachePublic().immutable());
     }
 }

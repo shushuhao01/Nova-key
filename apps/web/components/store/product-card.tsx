@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Zap, Package, AlertTriangle, Play } from "lucide-react"
 import type { ProductCard as ProductCardType } from "@/types"
 import { useLocale } from "@/lib/context"
-import { cn, getCurrencySymbol } from "@/lib/utils"
+import { cn, getCurrencySymbol, thumbUrl, fallbackToOriginal } from "@/lib/utils"
 import { reportProductClick } from "@/lib/distribution-click"
 
 interface ProductCardProps {
@@ -44,7 +44,8 @@ export function ProductCard({ product }: ProductCardProps) {
         {product.cover_url ? (
           <>
             <img
-              src={product.cover_url || "/placeholder.svg"}
+              src={thumbUrl(product.cover_url) || "/placeholder.svg"}
+              onError={(e) => fallbackToOriginal(e, product.cover_url)}
               alt={product.title}
               loading="lazy"
               decoding="async"
