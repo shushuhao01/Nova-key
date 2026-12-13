@@ -158,7 +158,7 @@ public class DistributionServiceImpl implements DistributionService {
             try {
                 Map<String, Object> adminVars = new LinkedHashMap<>();
                 adminVars.put("distributor_code", d.getDistributorCode());
-                adminVars.put("user_email", user.getEmail());
+                adminVars.put("user_email", contactOf(user));
                 notificationService.sendTemplate("DIST_APPLIED", adminVars);
             } catch (Exception e) {
                 log.warn("Failed to notify admin for distributor approval: {}", e.getMessage());
@@ -639,7 +639,7 @@ public class DistributionServiceImpl implements DistributionService {
         try {
             Map<String, Object> adminVars = new LinkedHashMap<>();
             adminVars.put("distributor_code", d.getDistributorCode());
-            adminVars.put("user_email", user != null ? user.getEmail() : "-");
+            adminVars.put("user_email", contactOf(user));
             adminVars.put("status", newStatus.name());
             notificationService.sendTemplate("DIST_STATUS_CHANGED", adminVars);
         } catch (Exception e) {
@@ -2217,7 +2217,7 @@ public class DistributionServiceImpl implements DistributionService {
             Map<String, Object> adminVars = new LinkedHashMap<>();
             adminVars.put("distributor_code", locked.getDistributorCode());
             adminVars.put("user_email", userRepository.findById(locked.getUserId())
-                    .map(User::getEmail).orElse("-"));
+                    .map(this::contactOf).orElse("-"));
             adminVars.put("amount", amount);
             notificationService.sendTemplate("WITHDRAWAL_PENDING", adminVars);
         } catch (Exception e) {
@@ -3628,6 +3628,15 @@ public class DistributionServiceImpl implements DistributionService {
         } catch (IllegalArgumentException e) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "无效的分销员状态: " + status);
         }
+    }
+
+    /** 管理员通知中的用户联系方式：优先邮箱，手机号注册用户回退手机号，再回退用户名 */
+    private String contactOf(User user) {
+        if (user == null) return "-";
+        if (user.getEmail() != null && !user.getEmail().isBlank()) return user.getEmail();
+        if (user.getPhone() != null && !user.getPhone().isBlank()) return user.getPhone();
+        if (user.getUsername() != null && !user.getUsername().isBlank()) return user.getUsername();
+        return "-";
     }
 
     private CommissionStatus parseCommissionStatus(String status) {

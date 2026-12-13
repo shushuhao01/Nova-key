@@ -768,7 +768,11 @@ public class NotificationServiceImpl implements NotificationService {
         }
     }
 
-    /** 渲染模板：{key} → 值 */
+    /** 未解析的模板变量，如 {email} */
+    private static final java.util.regex.Pattern UNRESOLVED_VAR =
+            java.util.regex.Pattern.compile("\\{[A-Za-z0-9_]+\\}");
+
+    /** 渲染模板：{key} → 值；调用方未提供（或值为 null）的变量统一显示为 "-"，避免消息中出现原始占位符 */
     private String render(String text, Map<String, Object> vars) {
         if (text == null) return "";
         String out = text;
@@ -777,7 +781,7 @@ public class NotificationServiceImpl implements NotificationService {
                 out = out.replace("{" + e.getKey() + "}", String.valueOf(e.getValue()));
             }
         }
-        return out;
+        return UNRESOLVED_VAR.matcher(out).replaceAll("-");
     }
 
     private String str(Object o) {
@@ -802,6 +806,8 @@ public class NotificationServiceImpl implements NotificationService {
         NotificationTemplate t = templateRepository.findByCode(code)
                 .orElseThrow(() -> new IllegalArgumentException("模板不存在: " + code));
         Map<String, Object> merged = new LinkedHashMap<>();
+        // 测试预览：为预设模板的变量注入示例值，避免预览内容出现待替换的 {变量}
+        merged.putAll(sampleVars(t.getContent()));
         merged.put("site_name", siteName());
         merged.put("time", LocalDateTime.now().format(FMT));
         if ("LOW_STOCK".equals(code)) {
@@ -858,6 +864,53 @@ public class NotificationServiceImpl implements NotificationService {
         result.put("items", items);
         result.put("message", passed ? "通知测试发送通过" : "部分渠道未发送成功，请根据上方 ❌ 项检查配置");
         return result;
+    }
+
+    /**
+     * 测试发送的示例变量：只注入模板正文中实际出现的变量，便于预览可读；
+     * 未在示例表中的自定义变量仍由 {@link #render} 兜底显示为 "-"。
+     */
+    private Map<String, Object> sampleVars(String content) {
+        Map<String, Object> samples = new LinkedHashMap<>();
+        samples.put("username", "demo_user");
+        samples.put("email", "demo@example.com");
+        samples.put("phone", "13800138000");
+        samples.put("user_email", "demo@example.com");
+        samples.put("code", "123456");
+        samples.put("expire_minutes", 10);
+        samples.put("new_password", "Abc@123456");
+        samples.put("login_url", "https://example.com/login");
+        samples.put("order_no", "A1B2C3D4");
+        samples.put("order_id", "A1B2C3D4");
+        samples.put("product", "示例商品");
+        samples.put("product_title", "示例商品");
+        samples.put("spec", "");
+        samples.put("quantity", 2);
+        samples.put("amount", "99.00");
+        samples.put("payment_method", "支付宝");
+        samples.put("promoter", "demo_promoter");
+        samples.put("reason", "示例原因");
+        samples.put("txid", "0x1234abcd");
+        samples.put("stock", 3);
+        samples.put("threshold", 10);
+        samples.put("date", LocalDate.now().format(DAY_FMT));
+        samples.put("sales", "1234.00");
+        samples.put("orders", 12);
+        samples.put("users", 3);
+        samples.put("uv", 45);
+        samples.put("week_range", "2026-12-07 ~ 2026-12-13");
+        samples.put("month", LocalDate.now().format(MONTH_FMT));
+        samples.put("distributor_code", "D202612139527");
+        samples.put("status", "APPROVED");
+        samples.put("commission_amount", "8.80");
+        Map<String, Object> used = new LinkedHashMap<>();
+        if (content == null) return used;
+        for (Map.Entry<String, Object> e : samples.entrySet()) {
+            if (content.contains("{" + e.getKey() + "}")) {
+                used.put(e.getKey(), e.getValue());
+            }
+        }
+        return used;
     }
 
     // ═══════════ 定时报表 ═══════════

@@ -180,13 +180,20 @@ public class UserMessageServiceImpl implements UserMessageService {
 
     // ═══════════ Helpers ═══════════
 
+    /** 未解析的模板变量，如 {order_no} */
+    private static final java.util.regex.Pattern UNRESOLVED_VAR =
+            java.util.regex.Pattern.compile("\\{[A-Za-z0-9_]+\\}");
+
     private String render(String template, Map<String, Object> vars) {
         if (template == null) return "";
         String result = template;
         for (Map.Entry<String, Object> entry : vars.entrySet()) {
-            result = result.replace("{" + entry.getKey() + "}", String.valueOf(entry.getValue()));
+            if (entry.getValue() != null) {
+                result = result.replace("{" + entry.getKey() + "}", String.valueOf(entry.getValue()));
+            }
         }
-        return result;
+        // 兜底：未提供的变量显示为 "-"，避免站内信/邮件出现原始 {变量}
+        return UNRESOLVED_VAR.matcher(result).replaceAll("-");
     }
 
     private UserMessageCategory parseCategory(String cat) {

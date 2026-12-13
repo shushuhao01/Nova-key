@@ -178,10 +178,11 @@ public class AuthServiceImpl implements AuthService {
         }
         counter.increment();
 
-        // 管理员通知：新用户注册（手机号注册无邮箱，避免 Map.of 传 null 触发 NPE）
+        // 管理员通知：新用户注册（手机号注册无邮箱，用手机号填充 {email} 便于管理员联系）
         try {
             Map<String, Object> vars = new HashMap<>();
             vars.put("username", user.getUsername());
+            vars.put("email", phone);
             vars.put("phone", phone);
             notificationService.sendTemplate("REGISTER", vars);
         } catch (Exception e) {
